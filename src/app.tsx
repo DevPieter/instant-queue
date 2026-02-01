@@ -31,7 +31,7 @@ async function main() {
                     const track: TrackLookupResult = await TrackUtils.getTrackFromPage(currentUri, trackIndex)
 
                     if (!track.isSuccess) {
-                        Spicetify.showNotification(`Error fetching track at index ${trackIndex.actualIndex}: ${track?.error || "Unknown error"}`, true, 5000)
+                        Spicetify.showNotification(`Error fetching track at index ${trackIndex.index}: ${track?.error || "Unknown error"}`, true, 5000)
                         continue
                     }
 

@@ -1,4 +1,5 @@
 export type TrackIndex = {
     rowIndex: string | null,
-    actualIndex: number
+    index: number,
+    title: string | null
 }

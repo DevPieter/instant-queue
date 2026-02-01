@@ -1,5 +1,5 @@
 export type PageUri = {
-    type: "playlist" | "artist",
+    type: "playlist" | "album" | "artist",
     id: string,
     spotifyUri: string
 }

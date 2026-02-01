@@ -4,19 +4,17 @@ import {TrackIndex} from "../types/models/TrackIndex";
 export class UiUtils {
 
     static getCurrentPageUri(): PageUri | null {
-        const mainElement = document.querySelector("main")
-        const sectionElement = mainElement?.querySelector("section[data-test-uri]")
+        const location = Spicetify.Platform.History.location
+        if (!location) return null
 
-        const uri = sectionElement?.getAttribute("data-test-uri")
-        if (!uri) return null
+        const pathMatch = location.pathname.match(/\/(playlist|album|artist)\/(\w+)/)
+        if (!pathMatch) return null
 
-        const playlistMatch = uri.match(/spotify:playlist:(\w+)/)
-        if (playlistMatch) return {type: "playlist", id: playlistMatch[1], spotifyUri: uri}
+        const type = pathMatch[1] as "playlist" | "album" | "artist"
+        const id = pathMatch[2]
+        const spotifyUri = `spotify:${type}:${id}`
 
-        const artistMatch = uri.match(/spotify:artist:(\w+)/)
-        if (artistMatch) return {type: "artist", id: artistMatch[1], spotifyUri: uri}
-
-        return null
+        return {type, id, spotifyUri}
     }
 
     static getSelectedTracks(): TrackIndex[] {
@@ -24,16 +22,18 @@ export class UiUtils {
         const indices: TrackIndex[] = []
 
         selectedTracks.forEach((track) => {
-            const row = track.closest("div[role='row']")
-
-            const rowIndex = row?.getAttribute("aria-rowindex")
+            const rowIndex = track.closest("div[role='row']")?.getAttribute("aria-rowindex")
             if (!rowIndex) return
 
-            // For some reason, the aria-rowindex starts at 2 for the first track
-            const actualIndex = rowIndex ? parseInt(rowIndex) - 2 : -1
+            const index = parseInt(rowIndex) - 2
+            const title = track.querySelector(".main-trackList-rowSectionStart .encore-text-body-medium[dir='auto']")?.textContent?.trim() || null
 
-            indices.push({rowIndex, actualIndex})
-        })
+            // Artist is not always available, todo - check if needed later
+            // const artist = track.querySelector(".main-trackList-rowSectionStart a[href^='/artist/']")?.textContent?.trim() || null
+
+            indices.push({rowIndex, index, title})
+        });
+
 
         return indices
     }
