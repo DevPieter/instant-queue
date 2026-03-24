@@ -1,123 +1,72 @@
-import {TrackIndex} from "../types/models/TrackIndex";
-import {TrackLookupResult} from "../types/models/TrackLookupResult";
-import {PageUri} from "../types/models/PageUri";
+import {SelectedTrackResult} from "../types/models/SelectedTrackResult";
 
 export class TrackUtils {
 
-    static async getTrackFromPage(page: PageUri, trackIndex: TrackIndex): Promise<TrackLookupResult> {
-        if (trackIndex.index < 0) return {
-            isSuccess: false,
-            error: "Invalid track index",
-            track: null
+    static getTracks(): SelectedTrackResult {
+        const selectedTracks = document.querySelectorAll("div[role='row'][aria-selected='true'] .main-trackList-trackListRow")
+
+        const result: SelectedTrackResult = {
+            tracks: [],
+            failed: 0
         }
 
-        if (page.type === "playlist") return await this.getTrackFromPlaylist(page.spotifyUri, trackIndex)
-        // if (page.type === "album") return await this.getTrackFromPlaylist(page.spotifyUri, trackIndex)
-        // if (page.type === "artist") return await this.getTrackFromArtist(page.spotifyUri, trackIndex)
+        selectedTracks.forEach((track) => {
+            const url = this.getUrlFromElement(track)
 
-        return {
-            isSuccess: false,
-            error: "Unsupported page type",
-            track: null
-        }
+            if (url) result.tracks.push({uri: url})
+            else result.failed++
+        })
+
+        return result
     }
 
-    static async getTrackFromPlaylist(spotifyUri: string, trackIndex: TrackIndex): Promise<TrackLookupResult> {
-        const contents = await Spicetify.Platform.PlaylistAPI.getContents(spotifyUri)
-        if (!contents?.items) return {
-            isSuccess: false,
-            error: "Could not fetch playlist contents",
-            track: null
-        }
+    /*
+    * Credits to spicetify-dj-info for retrieving the track URI from the React component tree.
+    * https://github.com/L3-N0X/spicetify-dj-info/blob/main/src/utils/track.mjs
+    * */
+    static getUrlFromElement(trackElement: Element): string | null {
+        const values = Object.values(trackElement)
+        const reactProps = values.find((v) => v?.pendingProps || v?.memoizedProps)
 
-        const track = contents.items[trackIndex.index]
-        if (!track) return {
-            isSuccess: false,
-            error: `No track found at index ${trackIndex.index}`,
-            track: null
-        }
+        const props = reactProps?.pendingProps || reactProps?.memoizedProps
+        if (!props) return this.findUriInElement(trackElement)
 
-        return {
-            isSuccess: true,
-            error: null,
-            track: track
-        }
+        const specificUri =
+            props.children?.[0]?.props?.children?.props?.uri ||
+            props.children?.[0]?.props?.children?.props?.children?.props?.uri ||
+            props.children?.[0]?.props?.children?.[0]?.props?.uri ||
+            props.children?.props?.value?.item?.uri ||
+            props.value?.item?.uri
+
+        if (typeof specificUri === 'string' && specificUri.includes('spotify:track:')) return specificUri
+        return this.findUriInElement(trackElement)
     }
 
-    static async getTrackFromAlbum(spotifyUri: string, trackIndex: TrackIndex): Promise<TrackLookupResult> {
+    static findUriInElement(element: any, depth = 0): string | null {
+        if (depth > 15) return null
 
-        // {
-        //   "data": {
-        //     "albumUnion": {
-        //         "__typename": "Album",
-        //             "name": "age tape 0",
-        //             "tracksV2": {
-        //             "items": [
-        //                 {
-        //                     "track": {
-        //                         "uri": "spotify:track:5nGQJMZh2RUEjSFLKPNCQ5"
-        //                     }
-        //                 },
-        //                 {
-        //                     "track": {
-        //                         "uri": "spotify:track:2NJefEQeqDKUdyiy38GFoV"
-        //                     }
-        //                 },
-        //                 {
-        //                     "track": {
-        //                         "uri": "spotify:track:4oFx6ltGVdlf4Hm9mDovhA"
-        //                     }
-        //                 },
-        //                 {
-        //                     "track": {
-        //                         "uri": "spotify:track:4lUqyHwKLKbN6ipqT3kXtS"
-        //                     }
-        //                 },
-        //                 {
-        //                     "track": {
-        //                         "uri": "spotify:track:5U4mWP1gLLwzR3ceTCmoXo"
-        //                     }
-        //                 }
-        //             ],
-        //                 "pagingInfo": {
-        //                 "nextOffset": 5
-        //             }
-        //         }
-        //     }
-        // }
-        // }
+        if (typeof element.uri === 'string' && element.uri.includes('spotify:track:')) return element.uri
+        if (typeof element.item?.uri === 'string' && element.item.uri.includes('spotify:track:')) return element.item.uri
 
-        const index = trackIndex.index
-        const title = trackIndex.title
+        const children = element.children || element.props?.children
 
-        const {queryAlbumTracks} = Spicetify.GraphQL.Definitions
-        await Spicetify.GraphQL.Request(
-            queryAlbumTracks,
-            {
-                // uri: "spotify:album:3wNkf6SHSN19bVxWCNC3Lu",
-                uri: spotifyUri,
-                locale: "en",
-                limit: 5,
-                offset: 0,
-                searchTerm: title
-            },
-            {
-                persistCache: true
+        if (children) {
+            if (Array.isArray(children)) {
+                for (const child of children) {
+                    const result = this.findUriInElement(child.props || child, depth + 1)
+                    if (result) return result
+                }
+            } else {
+                const result = this.findUriInElement(children, depth + 1)
+                if (result) return result
             }
-        )
-
-        return {
-            isSuccess: false,
-            error: "Adding tracks from album pages is not yet implemented.",
-            track: null
         }
-    }
 
-    static async getTrackFromArtist(spotifyUri: string, trackIndex: TrackIndex): Promise<TrackLookupResult> {
-        return {
-            isSuccess: false,
-            error: "Adding tracks from artist pages is not yet implemented.",
-            track: null
+        if (element.props && element.props !== element) {
+            const result = this.findUriInElement(element.props, depth + 1)
+            if (result) return result
         }
+
+        return null
     }
 }
